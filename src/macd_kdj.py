@@ -111,17 +111,23 @@ def analyze_trend(api, main_symbol):
         week_trend_direction = get_trend_direction(week_macd["dea"])
         week_trend_state = get_trend_state(week_macd["diff"], week_macd["dea"])
         week_kdj_signal = get_cross_signal(week_kdj["k"], week_kdj["d"])
-        week_kdj_value = float(week_kdj["d"].iloc[-1])
+        week_kdj_k_value = float(week_kdj["k"].iloc[-1])
+        week_kdj_d_value = float(week_kdj["d"].iloc[-1])
+        week_kdj_j_value = float(week_kdj["j"].iloc[-1])
 
         # 日线
         day_klines = api.get_kline_serial(main_symbol, 60 * 60 * 24, 200)
         current_price = float(day_klines["close"].iloc[-1])
         day_macd = MACD(day_klines, 12, 26, 9)
         day_kdj = KDJ(day_klines, 9, 3, 3)
+        day_cci = CCI(day_klines, 60)
         day_trend_direction = get_trend_direction(day_macd["dea"])
         day_trend_state = get_trend_state(day_macd["diff"], day_macd["dea"])
         day_kdj_signal = get_cross_signal(day_kdj["k"], day_kdj["d"])
-        day_kdj_value = float(day_kdj["d"].iloc[-1])
+        day_kdj_k_value = float(day_kdj["k"].iloc[-1])
+        day_kdj_d_value = float(day_kdj["d"].iloc[-1])
+        day_kdj_j_value = float(day_kdj["j"].iloc[-1])
+        day_cci_value = float(day_cci["cci"].iloc[-1])
 
         # 1小时线
         hour_klines = api.get_kline_serial(main_symbol, 60 * 60, 500)
@@ -139,11 +145,16 @@ def analyze_trend(api, main_symbol):
             "week_trend_direction": week_trend_direction,
             "week_trend_state": week_trend_state,
             "week_kdj_signal": week_kdj_signal,
-            "week_kdj_value": round(week_kdj_value, 2),
+            "week_kdj_k_value": round(week_kdj_k_value, 2),
+            "week_kdj_d_value": round(week_kdj_d_value, 2),
+            "week_kdj_j_value": round(week_kdj_j_value, 2),
             "day_trend_direction": day_trend_direction,
             "day_trend_state": day_trend_state,
             "day_kdj_signal": day_kdj_signal,
-            "day_kdj_value": round(day_kdj_value, 2),
+            "day_kdj_k_value": round(day_kdj_k_value, 2),
+            "day_kdj_d_value": round(day_kdj_d_value, 2),
+            "day_kdj_j_value": round(day_kdj_j_value, 2),
+            "day_cci_value": round(day_cci_value, 2),
             "hour_trend_direction": hour_trend_direction,
             "hour_cci_value": round(hour_cci_value, 2),
             "status": "完成",
@@ -180,11 +191,16 @@ def save_to_mysql(results):
                     weekTrendDirection = %s,
                     weekTrendState = %s,
                     weekKdjSignal = %s,
-                    weekKdjValue = %s,
+                    weekKdjKValue = %s,
+                    weekKdjDValue = %s,
+                    weekKdjJValue = %s,
                     dayTrendDirection = %s,
                     dayTrendState = %s,
                     dayKdjSignal = %s,
-                    dayKdjValue = %s,
+                    dayKdjKValue = %s,
+                    dayKdjDValue = %s,
+                    dayKdjJValue = %s,
+                    dayCciValue = %s,
                     hourTrendDirection = %s,
                     hourCciValue = %s
                 WHERE code = %s
@@ -200,11 +216,16 @@ def save_to_mysql(results):
                     r.get("week_trend_direction", ""),
                     r.get("week_trend_state", ""),
                     r.get("week_kdj_signal", ""),
-                    round(float(r.get("week_kdj_value", 0)), 2),
+                    round(float(r.get("week_kdj_k_value", 0)), 2),
+                    round(float(r.get("week_kdj_d_value", 0)), 2),
+                    round(float(r.get("week_kdj_j_value", 0)), 2),
                     r.get("day_trend_direction", ""),
                     r.get("day_trend_state", ""),
                     r.get("day_kdj_signal", ""),
-                    round(float(r.get("day_kdj_value", 0)), 2),
+                    round(float(r.get("day_kdj_k_value", 0)), 2),
+                    round(float(r.get("day_kdj_d_value", 0)), 2),
+                    round(float(r.get("day_kdj_j_value", 0)), 2),
+                    round(float(r.get("day_cci_value", 0)), 2),
                     r.get("hour_trend_direction", ""),
                     round(float(r.get("hour_cci_value", 0)), 2),
                     r.get("code", ""),
@@ -403,15 +424,19 @@ def main():
                     "当前价格": r.get("price", 0),
                     "周趋势方向": r.get("week_trend_direction", ""),
                     "周当前状态": r.get("week_trend_state", ""),
+                    "周线KDJ信号": r.get("week_kdj_signal", ""),
+                    "周线KDJ-K值": r.get("week_kdj_k_value", 0),
+                    "周线KDJ-D值": r.get("week_kdj_d_value", 0),
+                    "周线KDJ-J值": r.get("week_kdj_j_value", 0),
                     "日趋势方向": r.get("day_trend_direction", ""),
                     "日当前状态": r.get("day_trend_state", ""),
+                    "日KDJ信号": r.get("day_kdj_signal", ""),
+                    "日KDJ-K值": r.get("day_kdj_k_value", 0),
+                    "日KDJ-D值": r.get("day_kdj_d_value", 0),
+                    "日KDJ-J值": r.get("day_kdj_j_value", 0),
+                    "日CCI值": r.get("day_cci_value", 0),
                     "小时趋势方向": r.get("hour_trend_direction", ""),
                     "小时CCI值": r.get("hour_cci_value", 0),
-                    "周线KDJ信号": r.get("week_kdj_signal", ""),
-                    "周线KDJ值": r.get("week_kdj_value", 0),
-                    "日KDJ信号": r.get("day_kdj_signal", ""),
-                    "日KDJ值": r.get("day_kdj_value", 0),
-                    "日CCI值": r.get("day_cci_value", 0),
                 })
 
             df_all = pd.DataFrame(df_data)
