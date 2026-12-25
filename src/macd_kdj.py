@@ -39,7 +39,7 @@ def fetch_contract_list():
     conn = get_mysql_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT id, code, name, remark FROM tianqin_data")
+            cursor.execute("SELECT id, code, name, remark FROM tianqin_data WHERE status = 1")
             rows = cursor.fetchall()
             return [
                 {"id": row[0], "code": row[1], "name": row[2], "remark": row[3]}
@@ -108,7 +108,10 @@ def analyze_trend(api, main_symbol):
         week_klines = api.get_kline_serial(main_symbol, 60 * 60 * 24 * 7, 200)
         week_macd = MACD(week_klines, 12, 26, 9)
         week_kdj = KDJ(week_klines, 9, 3, 3)
+        week_ema20 = EMA(week_klines, 20)["ema"]
+        week_ema60 = EMA(week_klines, 60)["ema"]
         week_trend_direction = get_trend_direction(week_macd["dea"])
+        week_trend_direction2 = get_ma_trend_direction(week_ema20, week_ema60)
         week_trend_state = get_trend_state(week_macd["diff"], week_macd["dea"])
         week_kdj_signal = get_cross_signal(week_kdj["k"], week_kdj["d"])
         week_kdj_k_value = float(week_kdj["k"].iloc[-1])
@@ -121,7 +124,10 @@ def analyze_trend(api, main_symbol):
         day_macd = MACD(day_klines, 12, 26, 9)
         day_kdj = KDJ(day_klines, 9, 3, 3)
         day_cci = CCI(day_klines, 60)
+        day_ema20 = EMA(day_klines, 20)["ema"]
+        day_ema60 = EMA(day_klines, 60)["ema"]
         day_trend_direction = get_trend_direction(day_macd["dea"])
+        day_trend_direction2 = get_ma_trend_direction(day_ema20, day_ema60)
         day_trend_state = get_trend_state(day_macd["diff"], day_macd["dea"])
         day_kdj_signal = get_cross_signal(day_kdj["k"], day_kdj["d"])
         day_kdj_k_value = float(day_kdj["k"].iloc[-1])
@@ -143,12 +149,14 @@ def analyze_trend(api, main_symbol):
             "contract_name": contract_name,
             "price": current_price,
             "week_trend_direction": week_trend_direction,
+            "week_trend_direction2": week_trend_direction2,
             "week_trend_state": week_trend_state,
             "week_kdj_signal": week_kdj_signal,
             "week_kdj_k_value": round(week_kdj_k_value, 2),
             "week_kdj_d_value": round(week_kdj_d_value, 2),
             "week_kdj_j_value": round(week_kdj_j_value, 2),
             "day_trend_direction": day_trend_direction,
+            "day_trend_direction2": day_trend_direction2,
             "day_trend_state": day_trend_state,
             "day_kdj_signal": day_kdj_signal,
             "day_kdj_k_value": round(day_kdj_k_value, 2),
@@ -189,12 +197,14 @@ def save_to_mysql(results):
                     contractName = %s,
                     price = %s,
                     weekTrendDirection = %s,
+                    weekTrendDirection2 = %s,
                     weekTrendState = %s,
                     weekKdjSignal = %s,
                     weekKdjKValue = %s,
                     weekKdjDValue = %s,
                     weekKdjJValue = %s,
                     dayTrendDirection = %s,
+                    dayTrendDirection2 = %s,
                     dayTrendState = %s,
                     dayKdjSignal = %s,
                     dayKdjKValue = %s,
@@ -214,12 +224,14 @@ def save_to_mysql(results):
                     r.get("contract_name", ""),
                     round(float(r.get("price", 0)), 2),
                     r.get("week_trend_direction", ""),
+                    r.get("week_trend_direction2", ""),
                     r.get("week_trend_state", ""),
                     r.get("week_kdj_signal", ""),
                     round(float(r.get("week_kdj_k_value", 0)), 2),
                     round(float(r.get("week_kdj_d_value", 0)), 2),
                     round(float(r.get("week_kdj_j_value", 0)), 2),
                     r.get("day_trend_direction", ""),
+                    r.get("day_trend_direction2", ""),
                     r.get("day_trend_state", ""),
                     r.get("day_kdj_signal", ""),
                     round(float(r.get("day_kdj_k_value", 0)), 2),
@@ -423,12 +435,14 @@ def main():
                     "合约名称": r.get("contract_name", ""),
                     "当前价格": r.get("price", 0),
                     "周趋势方向": r.get("week_trend_direction", ""),
+                    "周趋势方向2": r.get("week_trend_direction2", ""),
                     "周当前状态": r.get("week_trend_state", ""),
-                    "周线KDJ信号": r.get("week_kdj_signal", ""),
-                    "周线KDJ-K值": r.get("week_kdj_k_value", 0),
-                    "周线KDJ-D值": r.get("week_kdj_d_value", 0),
-                    "周线KDJ-J值": r.get("week_kdj_j_value", 0),
+                    "周KDJ信号": r.get("week_kdj_signal", ""),
+                    "周KDJ-K值": r.get("week_kdj_k_value", 0),
+                    "周KDJ-D值": r.get("week_kdj_d_value", 0),
+                    "周KDJ-J值": r.get("week_kdj_j_value", 0),
                     "日趋势方向": r.get("day_trend_direction", ""),
+                    "日趋势方向2": r.get("day_trend_direction2", ""),
                     "日当前状态": r.get("day_trend_state", ""),
                     "日KDJ信号": r.get("day_kdj_signal", ""),
                     "日KDJ-K值": r.get("day_kdj_k_value", 0),
