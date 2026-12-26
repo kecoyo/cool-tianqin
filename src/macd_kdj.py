@@ -8,7 +8,7 @@ import re
 import unicodedata
 from datetime import datetime
 from tqsdk import TqApi, TqAuth, tafunc
-from tqsdk.ta import MACD, KDJ, CCI, EMA
+from tqsdk.ta import MACD, KDJ, CCI, EMA, RSI
 import pymysql
 from dotenv import load_dotenv
 
@@ -123,6 +123,7 @@ def analyze_trend(api, main_symbol):
         current_price = float(day_klines["close"].iloc[-1])
         day_macd = MACD(day_klines, 12, 26, 9)
         day_kdj = KDJ(day_klines, 9, 3, 3)
+        day_rsi = RSI(day_klines, 14)
         day_cci = CCI(day_klines, 60)
         day_ema20 = EMA(day_klines, 20)["ema"]
         day_ema60 = EMA(day_klines, 60)["ema"]
@@ -133,6 +134,7 @@ def analyze_trend(api, main_symbol):
         day_kdj_k_value = float(day_kdj["k"].iloc[-1])
         day_kdj_d_value = float(day_kdj["d"].iloc[-1])
         day_kdj_j_value = float(day_kdj["j"].iloc[-1])
+        day_rsi_value = float(day_rsi["rsi"].iloc[-1])
         day_cci_value = float(day_cci["cci"].iloc[-1])
 
         # 1小时线
@@ -162,6 +164,7 @@ def analyze_trend(api, main_symbol):
             "day_kdj_k_value": round(day_kdj_k_value, 2),
             "day_kdj_d_value": round(day_kdj_d_value, 2),
             "day_kdj_j_value": round(day_kdj_j_value, 2),
+            "day_rsi_value": round(day_rsi_value, 2),
             "day_cci_value": round(day_cci_value, 2),
             "hour_trend_direction": hour_trend_direction,
             "hour_cci_value": round(hour_cci_value, 2),
@@ -210,6 +213,7 @@ def save_to_mysql(results):
                     dayKdjKValue = %s,
                     dayKdjDValue = %s,
                     dayKdjJValue = %s,
+                    dayRsiValue = %s,
                     dayCciValue = %s,
                     hourTrendDirection = %s,
                     hourCciValue = %s
@@ -237,6 +241,7 @@ def save_to_mysql(results):
                     round(float(r.get("day_kdj_k_value", 0)), 2),
                     round(float(r.get("day_kdj_d_value", 0)), 2),
                     round(float(r.get("day_kdj_j_value", 0)), 2),
+                    round(float(r.get("day_rsi_value", 0)), 2),
                     round(float(r.get("day_cci_value", 0)), 2),
                     r.get("hour_trend_direction", ""),
                     round(float(r.get("hour_cci_value", 0)), 2),
@@ -448,6 +453,7 @@ def main():
                     "日KDJ-K值": r.get("day_kdj_k_value", 0),
                     "日KDJ-D值": r.get("day_kdj_d_value", 0),
                     "日KDJ-J值": r.get("day_kdj_j_value", 0),
+                    "日RSI值": r.get("day_rsi_value", 0),
                     "日CCI值": r.get("day_cci_value", 0),
                     "小时趋势方向": r.get("hour_trend_direction", ""),
                     "小时CCI值": r.get("hour_cci_value", 0),
