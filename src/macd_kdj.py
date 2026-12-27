@@ -95,6 +95,44 @@ def get_cross_signal(fast, slow, idx=-1):
     return "金叉" if curr_fast >= curr_slow else "死叉"
 
 
+def format_market_time(quote, klines=None):
+    """取行情最新时间：优先 quote.datetime（交易所发出时间），兜底最后一根 K 线时间"""
+    dt = getattr(quote, "datetime", "")
+    if isinstance(dt, str) and dt.strip():
+        return dt.strip()[:19]
+    if klines is not None and len(klines) > 0:
+        try:
+            ts = int(klines["datetime"].iloc[-1])
+            return datetime.fromtimestamp(ts / 1e9).strftime("%Y-%m-%d %H:%M:%S")
+        except (ValueError, TypeError, OverflowError):
+            pass
+    return ""
+
+
+def get_rsi_50_cross(rsi_series, klines, level=50):
+    """基于最后两根已收盘日线判断 RSI 是否刚穿越 50
+
+    tqsdk 日线最后一根在盘中为未收盘 bar，需跳过后再取相邻两根；
+    bar 的 datetime 为起始时间（当日 00:00），15:00 收盘。
+    """
+    now = datetime.now()
+    last_bar_time = datetime.fromtimestamp(int(klines["datetime"].iloc[-1]) / 1e9)
+    offset = 1 if (now - last_bar_time).total_seconds() < 15 * 3600 else 0
+    curr_idx = -1 - offset
+    prev_idx = curr_idx - 1
+
+    if len(rsi_series) < abs(prev_idx):
+        return ""
+
+    curr = float(rsi_series.iloc[curr_idx])
+    prev = float(rsi_series.iloc[prev_idx])
+    if prev < level and curr >= level:
+        return "up"
+    if prev > level and curr <= level:
+        return "down"
+    return ""
+
+
 def analyze_trend(api, main_symbol):
     """分析单个合约的 MACD / KDJ 指标"""
     try:
@@ -135,6 +173,7 @@ def analyze_trend(api, main_symbol):
         day_kdj_d_value = float(day_kdj["d"].iloc[-1])
         day_kdj_j_value = float(day_kdj["j"].iloc[-1])
         day_rsi_value = float(day_rsi["rsi"].iloc[-1])
+        day_rsi_cross = get_rsi_50_cross(day_rsi["rsi"], day_klines)
         day_cci_value = float(day_cci["cci"].iloc[-1])
 
         # 1小时线
@@ -165,9 +204,11 @@ def analyze_trend(api, main_symbol):
             "day_kdj_d_value": round(day_kdj_d_value, 2),
             "day_kdj_j_value": round(day_kdj_j_value, 2),
             "day_rsi_value": round(day_rsi_value, 2),
+            "day_rsi_cross": day_rsi_cross,
             "day_cci_value": round(day_cci_value, 2),
             "hour_trend_direction": hour_trend_direction,
             "hour_cci_value": round(hour_cci_value, 2),
+            "market_time": format_market_time(quote, hour_klines),
             "status": "完成",
         }
 
@@ -188,13 +229,13 @@ def remove_numbers_from_contract(contract):
 
 def save_to_mysql(results):
     """将分析结果更新到 MySQL tianqin_data 表（按 code 更新）"""
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:00")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_mysql_connection()
     try:
         with conn.cursor() as cursor:
             sql = """
                 UPDATE tianqin_data SET
-                    updateTime = %s,
+                    marketTime = %s,
                     mainSymbol = %s,
                     contractCode = %s,
                     contractName = %s,
@@ -214,6 +255,7 @@ def save_to_mysql(results):
                     dayKdjDValue = %s,
                     dayKdjJValue = %s,
                     dayRsiValue = %s,
+                    dayRsiCross = %s,
                     dayCciValue = %s,
                     hourTrendDirection = %s,
                     hourCciValue = %s
@@ -222,7 +264,7 @@ def save_to_mysql(results):
             values = []
             for r in results:
                 values.append((
-                    now,
+                    r.get("market_time") or now,
                     r.get("main_symbol", ""),
                     r.get("contract_code", ""),
                     r.get("contract_name", ""),
@@ -242,6 +284,7 @@ def save_to_mysql(results):
                     round(float(r.get("day_kdj_d_value", 0)), 2),
                     round(float(r.get("day_kdj_j_value", 0)), 2),
                     round(float(r.get("day_rsi_value", 0)), 2),
+                    r.get("day_rsi_cross", ""),
                     round(float(r.get("day_cci_value", 0)), 2),
                     r.get("hour_trend_direction", ""),
                     round(float(r.get("hour_cci_value", 0)), 2),
@@ -454,9 +497,11 @@ def main():
                     "日KDJ-D值": r.get("day_kdj_d_value", 0),
                     "日KDJ-J值": r.get("day_kdj_j_value", 0),
                     "日RSI值": r.get("day_rsi_value", 0),
+                    "日RSI穿越": r.get("day_rsi_cross", ""),
                     "日CCI值": r.get("day_cci_value", 0),
                     "小时趋势方向": r.get("hour_trend_direction", ""),
                     "小时CCI值": r.get("hour_cci_value", 0),
+                    "行情时间": r.get("market_time", ""),
                 })
 
             df_all = pd.DataFrame(df_data)
